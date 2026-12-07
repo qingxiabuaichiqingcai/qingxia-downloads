@@ -1,0 +1,37 @@
+name: fetch-weibo-hot
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch weibo hot search
+        run: |
+          curl -sS --fail -H 'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36' -H 'Referer: https://weibo.com/' -H 'Accept: application/json' 'https://weibo.com/ajax/side/hotSearch' -o raw.json
+          python3 - <<'EOF'
+          import json, time
+          from urllib.parse import quote
+          d = json.load(open('raw.json'))
+          rt = d.get('data', {}).get('realtime', [])
+          items = []
+          for i, it in enumerate(rt):
+              if it.get('is_ad'):
+                  continue
+              word = it.get('word') or it.get('note') or ''
+              if not word:
+                  continue
+              items.append({'rank': len(items) + 1, 'word': word, 'num': it.get('num', 0), 'label': it.get('label_name', ''), 'url': 'https://s.weibo.com/weibo?q=' + quote('#' + word + '#')})
+          json.dump({'updated': int(time.time()), 'items': items[:50]}, open('hot.json', 'w'), ensure_ascii=False)
+          print('items:', len(items))
+          EOF
+      - name: Commit hot.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add hot.json
+          git diff --cached --quiet || (git commit -m "chore: update weibo hot list" && git push)
