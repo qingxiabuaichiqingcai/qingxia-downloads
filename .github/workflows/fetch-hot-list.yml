@@ -45,3 +45,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add hot.json
           git diff --cached --quiet || (git commit -m "chore: update baidu hot list" && git push)
+      - name: Purge jsDelivr cache
+        run: |
+          curl -sS --max-time 30 "https://purge.jsdelivr.net/gh/qingxiabuaichiqingcai/qingxia-downloads@main/hot.json" || true
