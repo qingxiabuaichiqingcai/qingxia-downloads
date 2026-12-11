@@ -1,0 +1,47 @@
+name: fetch-hot-list
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch baidu hot board
+        run: |
+          curl -sS --fail -H 'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36' -H 'Referer: https://top.baidu.com/board?tab=realtime' -H 'Accept: application/json' 'https://top.baidu.com/api/board?platform=pc&tab=realtime' -o raw.json
+          python3 - <<'EOF'
+          import json, time
+          from urllib.parse import quote
+          d = json.load(open('raw.json'))
+          cards = d.get('data', {}).get('cards', [])
+          content = cards[0].get('content', []) if cards else []
+          items = []
+          for it in content:
+              word = it.get('word') or it.get('query') or ''
+              if not word:
+                  continue
+              try:
+                  num = int(it.get('hotScore') or 0)
+              except (TypeError, ValueError):
+                  num = 0
+              items.append({
+                  'rank': len(items) + 1,
+                  'word': word,
+                  'num': num,
+                  'label': it.get('newHotName') or it.get('labelTagName') or '',
+                  'desc': it.get('desc') or '',
+                  'url': it.get('rawUrl') or it.get('url') or ('https://www.baidu.com/s?wd=' + quote(word)),
+              })
+          json.dump({'updated': int(time.time()), 'source': 'baidu', 'items': items[:50]}, open('hot.json', 'w'), ensure_ascii=False)
+          print('items:', len(items))
+          EOF
+      - name: Commit hot.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add hot.json
+          git diff --cached --quiet || (git commit -m "chore: update baidu hot list" && git push)
